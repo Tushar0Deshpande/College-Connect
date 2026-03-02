@@ -1,27 +1,46 @@
 import React, { createContext, useState } from 'react';
-// Corrected import path and object
-import { MOCK_DATA } from '../services/api.js';
+import { authApi } from '../services/api.js';
 
 export const AuthContext = createContext();
 
-export const AuthProvider = ({ children }) => {
-    const [user, setUser] = useState(null); 
+const userInfoFromStorage = localStorage.getItem('userInfo')
+  ? JSON.parse(localStorage.getItem('userInfo'))
+  : null;
 
-    const login = (userData) => {
-        const loggedInUser = {
-            ...MOCK_DATA.currentUser,
-            name: userData.name || MOCK_DATA.currentUser.name,
-            email: userData.email,
-        };
-        setUser(loggedInUser);
+export const AuthProvider = ({ children }) => {
+    const [user, setUser] = useState(userInfoFromStorage); 
+
+    const login = async (email, password) => {
+        const { data } = await authApi.login(email, password);
+        localStorage.setItem('userInfo', JSON.stringify(data));
+        setUser(data);
+    };
+    
+    const register = async (name, email, password) => {
+        const { data } = await authApi.register(name, email, password);
+        localStorage.setItem('userInfo', JSON.stringify(data));
+        setUser(data);
     };
 
     const logout = () => {
+        localStorage.removeItem('userInfo');
         setUser(null);
     };
 
+    const updateUserState = (newUserData) => {
+        localStorage.setItem('userInfo', JSON.stringify(newUserData));
+        setUser(newUserData);
+    };
+
     return (
-        <AuthContext.Provider value={{ user, isAuthenticated: !!user, login, logout }}>
+        <AuthContext.Provider value={{ 
+            user, 
+            isAuthenticated: !!user, 
+            login, 
+            logout, 
+            register, 
+            updateUserState
+        }}>
             {children}
         </AuthContext.Provider>
     );

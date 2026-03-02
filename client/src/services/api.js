@@ -1,37 +1,83 @@
-// This file simulates an API call.
-const MOCK_DATA = {
-    currentUser: { id: 1, name: 'Tushar', profilePicture: 'https://placehold.co/100x100/7C3AED/FFFFFF?text=T&font=inter', bio: 'CS student exploring the MERN stack. Coffee, code, and chill vibes.', interests: ['React', 'Node.js', 'Gaming', 'Photography'] },
-    users: [
-        { id: 1, name: 'Tushar', profilePicture: 'https://placehold.co/100x100/7C3AED/FFFFFF?text=T&font=inter' },
-        { id: 2, name: 'Alia Roy', profilePicture: 'https://placehold.co/100x100/EC4899/FFFFFF?text=A&font=inter' },
-        { id: 3, name: 'Rohan Shah', profilePicture: 'https://placehold.co/100x100/F59E0B/FFFFFF?text=R&font=inter' }
-    ],
-    posts: [
-        { id: 1, authorId: 2, content: 'That new sci-fi series on Netprime is insane! Anyone else binge-watching?', likes: [1, 3], comments: [{ userId: 3, text: "Yess! The visuals are stunning."}], timestamp: "2h ago"},
-        { id: 2, authorId: 3, content: 'Mid-term exam schedule is out. So much for a social life next month. 🥲 #StudentLife', likes: [1, 2, 3], comments: [], timestamp: "1d ago" }
-    ],
-    events: [
-        { id: 1, title: 'Startup Weekend: AI Edition', date: 'Oct 18', location: 'Innovation Hub', rsvps: [2, 3], creatorId: 2 },
-        { id: 2, title: 'Open Mic Night', date: 'Oct 22', location: 'Campus Cafe', rsvps: [1, 3], creatorId: 3 }
-    ]
+import axios from 'axios';
+
+const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+
+// --- AUTH-SPECIFIC ROUTES (Public) ---
+const authApi = {
+  login: (email, password) =>
+    axios.post(`${API_URL}/api/users/login`, { email, password }),
+  
+  register: (name, email, password) =>
+    axios.post(`${API_URL}/api/users/register`, { name, email, password }),
 };
 
+// --- PROTECTED API INSTANCE ---
+const axiosInstance = axios.create({
+  baseURL: `${API_URL}/api`,
+});
 
-const simulateApiCall = (data) => {
-    return new Promise((resolve) => {
-        setTimeout(() => {
-            resolve(data);
-        }, 1000); // 1 second delay
-    });
-};
+axiosInstance.interceptors.request.use(
+  (config) => {
+    const userInfo = JSON.parse(localStorage.getItem('userInfo'));
+    if (userInfo && userInfo.token) {
+      config.headers.Authorization = `Bearer ${userInfo.token}`;
+    }
+    return config;
+  },
+  (error) => {
+    return Promise.reject(error);
+  }
+);
 
-// The new, primary way to get data
+// --- MAIN API OBJECT ---
 export const api = {
-    getCurrentUser: () => simulateApiCall(MOCK_DATA.currentUser),
-    getPosts: () => simulateApiCall(MOCK_DATA.posts),
-    getEvents: () => simulateApiCall(MOCK_DATA.events),
-    getUsers: () => simulateApiCall(MOCK_DATA.users),
+  // --- User Routes ---
+  getCurrentUser: () => axiosInstance.get('/users/profile').then(res => res.data),
+  getAllUsers: () => axiosInstance.get('/users').then(res => res.data),
+  updateProfile: (profileData) => axiosInstance.put('/users/profile', profileData).then(res => res.data),
+
+  // --- Post Routes ---
+  getPosts: () => axiosInstance.get('/posts').then(res => res.data),
+  createPost: (content, isAnonymous = false, images = [], pollData = null) => {
+    const body = { content, isAnonymous, images };
+    if (pollData) {
+      body.isPoll = true;
+      body.pollQuestion = pollData.question;
+      body.pollOptions = pollData.options;
+    }
+    return axiosInstance.post('/posts', body).then(res => res.data);
+  },
+  likePost: (postId) => axiosInstance.put(`/posts/${postId}/like`).then(res => res.data),
+  votePoll: (postId, optionIndex) => axiosInstance.put(`/posts/${postId}/vote`, { optionIndex }).then(res => res.data),
+  commentOnPost: (postId, text, isAnonymous = false) =>
+    axiosInstance.post(`/posts/${postId}/comments`, { text, isAnonymous }).then(res => res.data),
+
+  // --- Event Routes ---
+  getEvents: () => axiosInstance.get('/events').then(res => res.data),
+  createEvent: (eventData) => axiosInstance.post('/events', eventData).then(res => res.data),
+  updateEvent: (eventId, eventData) => axiosInstance.put(`/events/${eventId}`, eventData).then(res => res.data),
+  deleteEvent: (eventId) => axiosInstance.delete(`/events/${eventId}`).then(res => res.data),
+  rsvpToEvent: (eventId) => axiosInstance.put(`/events/${eventId}/rsvp`).then(res => res.data),
+
+  // --- Confession Routes ---
+  getConfessions: () => axiosInstance.get('/confessions').then(res => res.data),
+  createConfession: (content) => axiosInstance.post('/confessions', { content }).then(res => res.data),
+  reactToConfession: (confessionId, reaction) =>
+    axiosInstance.put(`/confessions/${confessionId}/react`, { reaction }).then(res => res.data),
+
+  // --- Connection Routes ---
+  sendConnectionRequest: (userId) => axiosInstance.post(`/connections/request/${userId}`).then(res => res.data),
+  acceptConnectionRequest: (requestId) => axiosInstance.put(`/connections/accept/${requestId}`).then(res => res.data),
+  rejectConnectionRequest: (requestId) => axiosInstance.put(`/connections/reject/${requestId}`).then(res => res.data),
+  getPendingRequests: () => axiosInstance.get('/connections/pending').then(res => res.data),
+  getSentRequests: () => axiosInstance.get('/connections/sent').then(res => res.data),
+  getFriends: () => axiosInstance.get('/connections/friends').then(res => res.data),
+  getConnectionStatus: (userId) => axiosInstance.get(`/connections/status/${userId}`).then(res => res.data),
+
+  // --- Message Routes ---
+  getConversations: () => axiosInstance.get('/messages').then(res => res.data),
+  getMessages: (userId) => axiosInstance.get(`/messages/${userId}`).then(res => res.data),
+  sendMessage: (receiverId, text) => axiosInstance.post(`/messages/${receiverId}`, { text }).then(res => res.data),
 };
 
-// We also export MOCK_DATA directly to fix the login simulation in AuthContext
-export { MOCK_DATA };
+export { authApi };
